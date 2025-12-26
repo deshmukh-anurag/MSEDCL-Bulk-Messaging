@@ -1,0 +1,88 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ===== User Management =====
+model User {
+  id    Int     @id @default(autoincrement())
+  email String? @unique
+
+  isEmailVerified         Boolean   @default(false)
+  emailVerificationSentAt DateTime?
+  passwordResetSentAt     DateTime?
+  createdAt               DateTime  @default(now())
+
+  templates Template[]
+  campaigns Campaign[]
+}
+
+// ===== Template Management =====
+// Stores Twilio WhatsApp Content Template references
+model Template {
+  id              Int      @id @default(autoincrement())
+  name            String   @db.VarChar(100)
+  contentSid      String   @db.VarChar(100) // Twilio Content SID (e.g., HXb5b62575...)
+  variableMapping String   @db.Text // JSON: {"1": "name", "2": "amount"}
+  category        String   @db.VarChar(50) // "Utility", "Marketing", "Authentication"
+  language        String   @db.VarChar(10) // "en", "es", "fr", etc.
+  status          String   @db.VarChar(20) // "Pending", "Approved", "Rejected"
+  createdAt       DateTime @default(now())
+  userId          Int
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns Campaign[]
+
+  @@index([userId])
+  @@index([contentSid])
+}
+
+// ===== Campaign Management =====
+model Campaign {
+  id          Int       @id @default(autoincrement())
+  name        String    @db.VarChar(200)
+  status      String    @db.VarChar(20)
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  templateId  Int
+  userId      Int
+
+  template Template     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages MessageLog[]
+
+  @@index([userId, status])
+  @@index([createdAt])
+}
+
+// ===== Message Logging =====
+model MessageLog {
+  id          Int      @id @default(autoincrement())
+  phone       String   @db.VarChar(20)
+  status      String   @db.VarChar(20)
+  error       String?  @db.Text
+  messageBody String?  @db.Text
+  twilioSid   String?  @db.VarChar(100)
+  sentAt      DateTime @default(now())
+  campaignId  Int
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, status])
+  @@index([phone])
+  @@index([sentAt])
+}
+
+// ===== Opt-Out Management =====
+model Blacklist {
+  id      Int      @id @default(autoincrement())
+  phone   String   @unique @db.VarChar(20)
+  reason  String?  @db.Text
+  addedAt DateTime @default(now())
+
+  @@index([phone])
+}
