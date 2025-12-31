@@ -6,6 +6,10 @@ datasource db {
 generator client {
   provider = "prisma-client-js"
 }
+enum UserRole {
+  ADMIN
+  USER
+}
 
 // ===== User Management =====
 model User {
@@ -16,29 +20,31 @@ model User {
   emailVerificationSentAt DateTime?
   passwordResetSentAt     DateTime?
   createdAt               DateTime  @default(now())
+  
+  // Admin Approval System
+  role                    UserRole  @default(USER)
+  isApproved              Boolean   @default(false)
+  approvedAt              DateTime?
+  approvedBy              Int?      // Admin user ID who approved
 
   templates Template[]
   campaigns Campaign[]
 }
 
 // ===== Template Management =====
-// Stores Twilio WhatsApp Content Template references
+// Stores reusable message templates with variable placeholders
 model Template {
-  id              Int      @id @default(autoincrement())
-  name            String   @db.VarChar(100)
-  contentSid      String   @db.VarChar(100) // Twilio Content SID (e.g., HXb5b62575...)
-  variableMapping String   @db.Text // JSON: {"1": "name", "2": "amount"}
-  category        String   @db.VarChar(50) // "Utility", "Marketing", "Authentication"
-  language        String   @db.VarChar(10) // "en", "es", "fr", etc.
-  status          String   @db.VarChar(20) // "Pending", "Approved", "Rejected"
-  createdAt       DateTime @default(now())
-  userId          Int
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(100)
+  content   String   @db.Text // Template text with {{placeholders}}
+  variables String   @db.Text // JSON array: ["name", "amount", "dueDate"]
+  createdAt DateTime @default(now())
+  userId    Int
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   campaigns Campaign[]
 
   @@index([userId])
-  @@index([contentSid])
 }
 
 // ===== Campaign Management =====
@@ -61,14 +67,13 @@ model Campaign {
 
 // ===== Message Logging =====
 model MessageLog {
-  id          Int      @id @default(autoincrement())
-  phone       String   @db.VarChar(20)
-  status      String   @db.VarChar(20)
-  error       String?  @db.Text
-  messageBody String?  @db.Text
-  twilioSid   String?  @db.VarChar(100)
-  sentAt      DateTime @default(now())
-  campaignId  Int
+  id         Int      @id @default(autoincrement())
+  phone      String   @db.VarChar(20)
+  message    String   @db.Text
+  status     String   @db.VarChar(20)
+  error      String?  @db.Text
+  sentAt     DateTime @default(now())
+  campaignId Int
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
