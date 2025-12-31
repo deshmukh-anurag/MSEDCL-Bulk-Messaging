@@ -2,6 +2,9 @@ app bulkMessaging {
   wasp: {
     version: "^0.18.1"
   },
+  server: {
+    setupFn: import setup from "@src/server/setup"
+  },
 
   title: "Bulk Messaging System",
   head: [
@@ -35,6 +38,100 @@ app bulkMessaging {
   }
 }
 
+// #region Queries
+query getWhatsAppStatus {
+  fn: import { getWhatsAppStatus } from "@src/server/queries.js",
+  entities: []
+}
+
+query getTemplates {
+  fn: import { getTemplates } from "@src/server/queries.js",
+  entities: [Template]
+}
+
+query getCampaigns {
+  fn: import { getCampaigns } from "@src/server/queries.js",
+  entities: [Campaign, Template, MessageLog]
+}
+
+query getCampaignStats {
+  fn: import { getCampaignStats } from "@src/server/queries.js",
+  entities: [Campaign, Template, MessageLog]
+}
+
+query getMessageLogs {
+  fn: import { getMessageLogs } from "@src/server/queries.js",
+  entities: [Campaign, MessageLog]
+}
+
+query getIsAdmin {
+  fn: import { getIsAdmin } from "@src/server/queries.js",
+  entities: [User]
+}
+
+query getPendingUsers {
+  fn: import { getPendingUsers } from "@src/server/queries.js",
+  entities: [User]
+}
+
+query getAllUsers {
+  fn: import { getAllUsers } from "@src/server/queries.js",
+  entities: [User]
+}
+// #endregion Queries
+
+// #region Actions
+action createTemplate {
+  fn: import { createTemplate } from "@src/server/actions.js",
+  entities: [Template]
+}
+
+action updateTemplate {
+  fn: import { updateTemplate } from "@src/server/actions.js",
+  entities: [Template]
+}
+
+action deleteTemplate {
+  fn: import { deleteTemplate } from "@src/server/actions.js",
+  entities: [Template]
+}
+
+action sendBulkMessages {
+  fn: import { sendBulkMessages } from "@src/server/actions.js",
+  entities: [Template, Campaign, MessageLog, Blacklist]
+}
+
+action addToBlacklist {
+  fn: import { addToBlacklist } from "@src/server/actions.js",
+  entities: [Blacklist]
+}
+
+action removeFromBlacklist {
+  fn: import { removeFromBlacklist } from "@src/server/actions.js",
+  entities: [Blacklist]
+}
+
+action logoutWhatsApp {
+  fn: import { logoutWhatsApp } from "@src/server/actions.js",
+  entities: []
+}
+
+action approveUser {
+  fn: import { approveUser } from "@src/server/actions.js",
+  entities: [User]
+}
+
+action rejectUser {
+  fn: import { rejectUser } from "@src/server/actions.js",
+  entities: [User]
+}
+
+action deleteUser {
+  fn: import { deleteUser } from "@src/server/actions.js",
+  entities: [User]
+}
+// #endregion Actions
+
 // #region Auth
 route LoginRoute { path: "/login", to: LoginPage }
 page LoginPage {
@@ -61,6 +158,11 @@ page EmailVerificationPage {
   component: import { EmailVerificationPage } from "@src/auth/email/EmailVerificationPage.tsx",
 }
 
+route PendingApprovalRoute { path: "/pending-approval", to: PendingApprovalPage }
+page PendingApprovalPage {
+  authRequired: true,
+  component: import { PendingApprovalPage } from "@src/auth/PendingApprovalPage.tsx"
+}
 
 // #endregion Auth
 
@@ -74,5 +176,11 @@ route DashboardRoute { path: "/dashboard", to: DashboardPage }
 page DashboardPage {
   authRequired: true,
   component: import { DashboardPage } from "@src/dashboard/DashboardPage.tsx"
+}
+
+route AdminRoute { path: "/admin", to: AdminPage }
+page AdminPage {
+  authRequired: true,
+  component: import { AdminPage } from "@src/admin/AdminPage.tsx"
 }
 // #endregion Pages
