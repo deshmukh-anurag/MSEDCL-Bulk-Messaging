@@ -116,6 +116,11 @@ action logoutWhatsApp {
   entities: []
 }
 
+action getPairingCode {
+  fn: import { getPairingCode } from "@src/server/actions.js",
+  entities: []
+}
+
 action approveUser {
   fn: import { approveUser } from "@src/server/actions.js",
   entities: [User]

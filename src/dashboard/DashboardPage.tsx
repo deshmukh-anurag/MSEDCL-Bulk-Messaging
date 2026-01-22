@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from 'wasp/client/auth';
 import { logout } from 'wasp/client/auth';
 import { useQuery } from 'wasp/client/operations';
-import { sendBulkMessages, createTemplate, logoutWhatsApp } from 'wasp/client/operations';
+import { sendBulkMessages, createTemplate, logoutWhatsApp, getPairingCode } from 'wasp/client/operations';
 import { getWhatsAppStatus, getTemplates, getCampaignStats, getIsAdmin, getCampaigns, getMessageLogs } from 'wasp/client/operations';
 import Papa from 'papaparse';
 import QRCode from 'qrcode';
@@ -23,9 +23,12 @@ export function DashboardPage() {
 
   // WhatsApp Connection State
   const [isWhatsAppConnected, setIsWhatsAppConnected] = useState(false);
-  const [qrCode, setQrCode] = useState<string | null>(null);
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+
+  // Phone Pairing State
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [loadingCode, setLoadingCode] = useState(false);
 
   // Template State
   const [selectedTemplate, setSelectedTemplate] = useState<string>('');
@@ -59,13 +62,13 @@ export function DashboardPage() {
     if (!confirm('Are you sure you want to disconnect WhatsApp? You will need to scan the QR code again.')) {
       return;
     }
-    
+
     // Immediately reset UI states
     setIsWhatsAppConnected(false);
-    setQrCode(null);
-    setQrCodeDataUrl(null);
+    setIsWhatsAppConnected(false);
+    setPairingCode(null);
     setIsInitializing(true);
-    
+
     try {
       await logoutWhatsApp({});
       alert('WhatsApp session cleared. A new QR code will appear shortly.');
@@ -77,7 +80,7 @@ export function DashboardPage() {
   };
 
   // Simulate WhatsApp status polling (replace with actual API call)
-  const { data: statusData } = useQuery(getWhatsAppStatus, {}, { refetchInterval: 3000 });
+  const { data: statusData, refetch: refetchStatus } = useQuery(getWhatsAppStatus, {}, { refetchInterval: 3000 });
 
   // Fetch templates from database
   const { data: templatesData } = useQuery(getTemplates);
@@ -104,27 +107,30 @@ export function DashboardPage() {
   useEffect(() => {
     if (statusData) {
       setIsWhatsAppConnected(statusData.isReady);
-      setQrCode(statusData.qrCode);
+      setIsWhatsAppConnected(statusData.isReady);
+      if (statusData.isReady) {
+        setPairingCode(null); // Clear code if connected
+      }
       setIsInitializing(statusData.isInitializing || false);
     }
   }, [statusData]);
 
   // Convert QR string to data URL when it changes
-  useEffect(() => {
-    if (qrCode) {
-      QRCode.toDataURL(qrCode, { width: 256, margin: 2 })
-        .then((url: string) => {
-          setQrCodeDataUrl(url);
-          console.log('✅ QR code converted to data URL');
-        })
-        .catch((err: any) => {
-          console.error('Error generating QR code:', err);
-          setQrCodeDataUrl(null);
-        });
-    } else {
-      setQrCodeDataUrl(null);
+  const handleGetCode = async () => {
+    if (!phoneNumber) return alert("Enter phone number first");
+
+    // Basic validation
+    if (phoneNumber.length < 10) return alert("Please enter a valid phone number with country code (e.g., 919876543210)");
+
+    setLoadingCode(true);
+    try {
+      const result = await getPairingCode({ phoneNumber });
+      setPairingCode(result.code);
+    } catch (err: any) {
+      alert("Error: " + err.message);
     }
-  }, [qrCode]);
+    setLoadingCode(false);
+  };
 
   const handleTemplateChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const templateId = e.target.value;
@@ -141,7 +147,7 @@ export function DashboardPage() {
 
   const handleCreateTestTemplate = async () => {
     if (!user) return;
-    
+
     try {
       await createTemplate({
         name: 'Billing Reminder',
@@ -157,12 +163,12 @@ export function DashboardPage() {
 
   const handleCreateCustomTemplate = async () => {
     if (!user) return;
-    
+
     if (!newTemplate.name.trim()) {
       alert('Please enter a template name');
       return;
     }
-    
+
     if (!newTemplate.content.trim()) {
       alert('Please enter template content');
       return;
@@ -170,7 +176,7 @@ export function DashboardPage() {
 
     // Extract variables from template content (e.g., {{name}}, {{amount}})
     const variableMatches = newTemplate.content.match(/\{\{(\w+)\}\}/g);
-    const variables = variableMatches 
+    const variables = variableMatches
       ? [...new Set(variableMatches.map(v => v.replace(/\{\{|\}\}/g, '')))]
       : [];
 
@@ -186,13 +192,13 @@ export function DashboardPage() {
         content: newTemplate.content,
         variables: variables
       });
-      
+
       alert(`✅ Template "${newTemplate.name}" created successfully!${variables.length > 0 ? `\n\nVariables detected: ${variables.join(', ')}` : ''}`);
-      
+
       // Reset form
       setNewTemplate({ name: '', content: '' });
       setShowTemplateForm(false);
-      
+
       // Reload to fetch new template
       window.location.reload();
     } catch (error: any) {
@@ -263,26 +269,26 @@ export function DashboardPage() {
 
     try {
       console.log('🚀 Starting bulk message campaign...');
-      const result: any = await sendBulkMessages({ 
-        csvRows: csvData, 
+      const result: any = await sendBulkMessages({
+        csvRows: csvData,
         templateId: parseInt(selectedTemplate), // Convert string to integer
-        campaignName 
+        campaignName
       });
-      
+
       // Clear interval and set final progress
       clearInterval(progressInterval);
       setSendingProgress({ sent: csvData.length, total: csvData.length });
-      
+
       console.log('✅ Campaign completed:', result);
       alert(`Campaign completed!\n\nSent: ${result.sentCount}\nFailed: ${result.failedCount}\nSkipped: ${result.skippedCount}\nTotal: ${result.total}`);
-      
+
       // Reset all states after successful campaign
       setCampaignName('');
       setCsvData([]);
       setCsvFileName('');
       setSelectedTemplate('');
       setTemplatePreview('');
-      
+
       // Trigger campaign list refresh via useEffect
       setCampaignJustCompleted(true);
     } catch (err: any) {
@@ -382,29 +388,64 @@ export function DashboardPage() {
               </div>
             </div>
           ) : (
-            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <div className="p-4 bg-white border border-gray-200 rounded-lg">
               <div className="flex items-center gap-3 mb-4">
                 <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
                 <div>
-                  <p className="font-bold text-yellow-900">❌ Not Connected</p>
-                  <p className="text-sm text-yellow-700">Scan the QR code below with your WhatsApp</p>
+                  <p className="font-bold text-gray-900">Link with Phone Number</p>
+                  <p className="text-sm text-gray-600">Enter your phone number to get a pairing code</p>
                 </div>
               </div>
 
-              {qrCodeDataUrl ? (
-                <div className="mt-4 flex flex-col items-center">
-                  <div className="bg-white p-4 rounded-lg shadow-lg border-2 border-gray-200">
-                    <img src={qrCodeDataUrl} alt="WhatsApp QR Code" className="w-64 h-64" />
+              {!pairingCode ? (
+                // STEP 1: Input Phone Number
+                <div className="flex gap-2 items-end">
+                  <div className="flex-1 max-w-xs">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Phone Number (with Country Code)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 919876543210"
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Do not include '+' symbol</p>
                   </div>
-                  <p className="text-sm text-gray-600 mt-3">
-                    Open WhatsApp → Settings → Linked Devices → Link a Device
-                  </p>
+                  <Button
+                    onClick={handleGetCode}
+                    disabled={loadingCode}
+                    className="mb-0.5"
+                  >
+                    {loadingCode ? "Generating..." : "Get Pairing Code"}
+                  </Button>
                 </div>
               ) : (
-                <div className="mt-4 text-center">
-                  <p className="text-gray-500">Waiting for QR Code...</p>
+                // STEP 2: Show the Code
+                <div className="bg-yellow-50 p-6 border border-yellow-200 rounded-lg text-center">
+                  <p className="text-lg font-bold text-gray-900 mb-4">Your Pairing Code:</p>
+
+                  <div className="text-4xl font-mono tracking-widest bg-white p-6 inline-block border-2 border-dashed border-gray-300 rounded-xl mb-6 shadow-sm">
+                    {pairingCode}
+                  </div>
+
+                  <div className="text-sm text-gray-700 space-y-2 max-w-md mx-auto text-left bg-white p-4 rounded border border-gray-100">
+                    <p className="font-semibold mb-2">Instructions:</p>
+                    <p>1. Open WhatsApp on your phone.</p>
+                    <p>2. Go to <b>Settings &gt; Linked Devices &gt; Link a Device</b>.</p>
+                    <p>3. Tap <b>"Link with phone number instead"</b> (at the bottom).</p>
+                    <p>4. Type the code shown above.</p>
+                  </div>
+
+                  <button
+                    onClick={() => setPairingCode(null)}
+                    className="mt-6 text-sm text-blue-600 hover:text-blue-800 underline"
+                  >
+                    Try a different number
+                  </button>
                 </div>
               )}
             </div>
@@ -434,7 +475,7 @@ export function DashboardPage() {
           {showTemplateForm && (
             <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg space-y-4">
               <h3 className="font-semibold text-blue-900">Create New Template</h3>
-              
+
               <div>
                 <label htmlFor="templateName" className="block text-sm font-medium text-gray-700 mb-2">
                   Template Name <span className="text-red-500">*</span>
@@ -462,7 +503,7 @@ export function DashboardPage() {
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
                 <p className="mt-2 text-xs text-gray-600">
-                  💡 Use <code className="px-1 py-0.5 bg-gray-200 rounded">{'{{variableName}}'}</code> for dynamic content. 
+                  💡 Use <code className="px-1 py-0.5 bg-gray-200 rounded">{'{{variableName}}'}</code> for dynamic content.
                   Example: <code className="px-1 py-0.5 bg-gray-200 rounded">{'{{name}}'}</code>, <code className="px-1 py-0.5 bg-gray-200 rounded">{'{{amount}}'}</code>
                 </p>
               </div>
@@ -705,7 +746,7 @@ export function DashboardPage() {
               <span className="text-sm text-gray-500">(Showing latest 5 of {campaignsData.length})</span>
             )}
           </div>
-          
+
           {!campaignsData || campaignsData.length === 0 ? (
             <div className="text-center py-12">
               <svg className="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -728,7 +769,7 @@ export function DashboardPage() {
                 return (
                   <div key={campaign.id} className="border border-gray-200 rounded-lg overflow-hidden">
                     {/* Campaign Header */}
-                    <div 
+                    <div
                       className="p-4 bg-white hover:bg-gray-50 cursor-pointer transition-colors"
                       onClick={() => handleToggleCampaign(campaign.id)}
                     >
@@ -751,10 +792,10 @@ export function DashboardPage() {
                           </div>
                         </div>
                         <div className="ml-4">
-                          <svg 
+                          <svg
                             className={`w-6 h-6 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                            fill="none" 
-                            stroke="currentColor" 
+                            fill="none"
+                            stroke="currentColor"
                             viewBox="0 0 24 24"
                           >
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -768,7 +809,7 @@ export function DashboardPage() {
                       <div className="border-t border-gray-200 bg-gray-50">
                         <div className="p-4">
                           <h4 className="font-semibold text-gray-900 mb-3">Message Logs ({selectedCampaignLogs.length})</h4>
-                          
+
                           {selectedCampaignLogs.length === 0 ? (
                             <p className="text-gray-500 text-sm text-center py-4">No message logs found</p>
                           ) : (
@@ -789,11 +830,11 @@ export function DashboardPage() {
                                       <tr key={index} className="hover:bg-gray-50">
                                         <td className="px-4 py-3 font-mono text-xs">{log.phone}</td>
                                         <td className="px-4 py-3">
-                                          <Badge 
+                                          <Badge
                                             variant={
-                                              log.status === 'Sent' ? 'success' : 
-                                              log.status === 'Failed' ? 'danger' : 
-                                              'warning'
+                                              log.status === 'Sent' ? 'success' :
+                                                log.status === 'Failed' ? 'danger' :
+                                                  'warning'
                                             }
                                           >
                                             {log.status}

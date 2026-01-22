@@ -1,4 +1,4 @@
-import { getClient, getStatus, destroyClient, initWhatsApp } from './whatsappSetup.js';
+import { getClient, getStatus, destroyClient, initWhatsApp, requestPairingCode } from './whatsappSetup.js';
 import { checkUserApproval, checkIsAdmin, checkAdminAccess } from './auth.js';
 
 // Helper for delay
@@ -11,7 +11,7 @@ export const createTemplate = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   const { name, content, variables } = args;
@@ -33,7 +33,7 @@ export const updateTemplate = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   const { id, name, content, variables } = args;
@@ -64,7 +64,7 @@ export const deleteTemplate = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   const { id } = args;
@@ -90,7 +90,7 @@ export const sendBulkMessages = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   if (!getStatus()) {
@@ -142,10 +142,10 @@ export const sendBulkMessages = async (args: any, context: any) => {
 
     // 1. Sanitize Phone Number
     let cleanPhone = phone.replace(/[^0-9]/g, '');
-    
+
     // Add country code if missing (India)
     if (cleanPhone.length === 10) cleanPhone = '91' + cleanPhone;
-    
+
     const chatId = `${cleanPhone}@c.us`;
 
     // 2. Check Blacklist
@@ -155,9 +155,9 @@ export const sendBulkMessages = async (args: any, context: any) => {
 
     if (isBlacklisted) {
       console.log(`⏭️  Skipping blacklisted: ${cleanPhone}`);
-      
+
       const message = compileTemplate(template.content, row, variables);
-      
+
       await context.entities.MessageLog.create({
         data: {
           phone: cleanPhone,
@@ -167,7 +167,7 @@ export const sendBulkMessages = async (args: any, context: any) => {
           campaignId: campaign.id
         }
       });
-      
+
       logs.push({ phone: cleanPhone, status: 'Skipped' });
       continue;
     }
@@ -201,7 +201,7 @@ export const sendBulkMessages = async (args: any, context: any) => {
 
     } catch (error: any) {
       console.error(`❌ Failed to send to ${cleanPhone}:`, error.message);
-      
+
       await context.entities.MessageLog.create({
         data: {
           phone: cleanPhone,
@@ -246,13 +246,13 @@ export const sendBulkMessages = async (args: any, context: any) => {
  */
 function compileTemplate(templateContent: string, row: any, variables: string[]) {
   let message = templateContent;
-  
+
   variables.forEach(varName => {
     const placeholder = `{{${varName}}}`;
     const value = row[varName] || '';
     message = message.replace(new RegExp(placeholder, 'g'), value);
   });
-  
+
   return message;
 }
 
@@ -263,7 +263,7 @@ export const addToBlacklist = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   const { phone, reason } = args;
@@ -284,7 +284,7 @@ export const removeFromBlacklist = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   const { phone } = args;
@@ -302,23 +302,46 @@ export const logoutWhatsApp = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkUserApproval(context.user);
 
   try {
     console.log('🔓 Logging out WhatsApp client...');
-    
+
     // Destroy the current client
     await destroyClient();
-    
+
     // Reinitialize to get a fresh QR code
     await initWhatsApp();
-    
+
     console.log('✅ WhatsApp client logged out and reinitialized');
     return { success: true, message: 'WhatsApp session cleared. A new QR code will appear shortly.' };
   } catch (error: any) {
     console.error('Error logging out WhatsApp:', error);
     throw new Error('Failed to logout: ' + error.message);
+  }
+};
+
+/**
+ * Get pairing code for phone number
+ */
+export const getPairingCode = async (args: any, context: any) => {
+  if (!context.user) {
+    throw new Error('Not authenticated');
+  }
+
+  checkUserApproval(context.user);
+
+  const { phoneNumber } = args;
+
+  try {
+    // Basic cleaning: Remove '+' or '-' or ' '
+    const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
+
+    const code = await requestPairingCode(cleanNumber);
+    return { success: true, code: code };
+  } catch (error: any) {
+    throw new Error("Failed to get code: " + error.message);
   }
 };
 
@@ -331,11 +354,11 @@ export const approveUser = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkAdminAccess(context.user);
-  
+
   const { userId } = args;
-  
+
   return await context.entities.User.update({
     where: { id: userId },
     data: {
@@ -353,11 +376,11 @@ export const rejectUser = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkAdminAccess(context.user);
-  
+
   const { userId } = args;
-  
+
   return await context.entities.User.update({
     where: { id: userId },
     data: {
@@ -375,15 +398,15 @@ export const deleteUser = async (args: any, context: any) => {
   if (!context.user) {
     throw new Error('Not authenticated');
   }
-  
+
   checkAdminAccess(context.user);
-  
+
   const { userId } = args;
-  
+
   if (userId === context.user.id) {
     throw new Error('Cannot delete your own account');
   }
-  
+
   return await context.entities.User.delete({
     where: { id: userId }
   });

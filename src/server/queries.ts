@@ -1,13 +1,12 @@
-import { getQr, getStatus, isInitializing } from './whatsappSetup.js';
+import { getStatus, isInitializing } from './whatsappSetup.js';
 import { checkAdminAccess, checkUserApproval } from './auth.js';
 
 /**
- * Get WhatsApp connection status and QR code
+ * Get WhatsApp connection status
  */
 export const getWhatsAppStatus = async (args: any, context: any) => {
   return {
     isReady: getStatus(),
-    qrCode: getQr(),
     isInitializing: isInitializing()
   };
 };
