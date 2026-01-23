@@ -179,6 +179,7 @@ export const destroyClient = async (): Promise<void> => {
 export const getClient = (): any => whatsappClient;
 export const getStatus = (): boolean => isClientReady;
 export const isInitializing = (): boolean => isClientInitializing;
+export const getPairingCodeValue = (): string | null => pairingCode;
 
 /**
  * Request a pairing code for phone number login

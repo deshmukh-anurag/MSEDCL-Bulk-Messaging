@@ -1,4 +1,4 @@
-import { getStatus, isInitializing } from './whatsappSetup.js';
+import { getStatus, isInitializing, getPairingCodeValue } from './whatsappSetup.js';
 import { checkAdminAccess, checkUserApproval } from './auth.js';
 
 /**
@@ -7,7 +7,8 @@ import { checkAdminAccess, checkUserApproval } from './auth.js';
 export const getWhatsAppStatus = async (args: any, context: any) => {
   return {
     isReady: getStatus(),
-    isInitializing: isInitializing()
+    isInitializing: isInitializing(),
+    pairingCode: getPairingCodeValue()
   };
 };
 
