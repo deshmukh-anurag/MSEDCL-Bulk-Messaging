@@ -31,7 +31,11 @@ app bulkMessaging {
     onAuthFailedRedirectTo: "/login",
   },
   emailSender: {
-    provider: Dummy,
+    provider: SMTP,
+    defaultFrom: {
+      name: "Bulk Messaging System",
+      email: "anuragdeshmukh61@gmail.com"
+    },
   },
   client: {
     rootComponent: import { App } from "@src/App.tsx",

@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: bulk-messaging-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: waspuser
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-change_this_password}
+      POSTGRES_DB: bulkmessaging
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - bulk-messaging-network
+
+  app:
+    image: bulk-messaging-app:latest
+    container_name: bulk-messaging-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - db
+    environment:
+      # Database Configuration
+      - DATABASE_URL=postgresql://waspuser:${DATABASE_PASSWORD:-change_this_password}@db:5432/bulkmessaging
+      
+      # JWT Secret for Authentication
+      - JWT_SECRET=${JWT_SECRET:-change_this_to_random_secret_minimum_32_characters}
+      
+      # Application URLs
+      - WASP_WEB_CLIENT_URL=http://localhost:3000
+      - WASP_SERVER_URL=http://localhost:3000
+      
+      # Gmail SMTP Configuration
+      - SMTP_HOST=smtp.gmail.com
+      - SMTP_PORT=587
+      - SMTP_USERNAME=${SMTP_USERNAME:-anuragdeshmukh61@gmail.com}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-spuacaxxcdaldrqq}
+      
+      # Puppeteer/Chromium Configuration for WhatsApp
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+    volumes:
+      # Persist WhatsApp session data
+      - whatsapp_data:/app/.wwebjs_auth
+    networks:
+      - bulk-messaging-network
+
+volumes:
+  postgres_data:
+  whatsapp_data:
+
+networks:
+  bulk-messaging-network:
+    driver: bridge
